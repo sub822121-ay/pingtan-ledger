@@ -1,0 +1,32 @@
+{
+    "name": "平攤記帳 - 雙軌制平攤記帳系統",
+    "short_name": "平攤記帳",
+    "description": "完全自訂初始參數，精準平攤年度大筆支出的個人記帳 App",
+    "lang": "zh-TW",
+    "start_url": "./index.html",
+    "scope": "./",
+    "display": "standalone",
+    "orientation": "portrait",
+    "background_color": "#f4f5f7",
+    "theme_color": "#4338ca",
+    "icons": [
+        {
+            "src": "icons/icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "icons/icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "any"
+        },
+        {
+            "src": "icons/icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}

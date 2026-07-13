@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#4338ca">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>平攤記帳</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" href="icons/icon-192.png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+    <header class="app-header">
+        <h1>📊 平攤記帳</h1>
+        <span class="header-note">資料保存在手機本地</span>
+    </header>
+
+    <!-- 月份導覽列（總覽 / 明細頁共用） -->
+    <div id="month-bar" class="month-bar">
+        <button class="icon-btn" onclick="changeMonth(-1)">◀</button>
+        <button class="month-label" id="month-label" onclick="openMonthPicker()">-</button>
+        <button class="icon-btn" onclick="changeMonth(1)">▶</button>
+        <span id="month-status-badge" class="badge">-</span>
+        <button class="chip-btn" onclick="jumpToThisMonth()">回本月</button>
+        <input type="month" id="month-picker" class="month-picker-hidden" onchange="onMonthPicked(this.value)">
+    </div>
+
+    <main id="main">
+
+        <!-- ===== 總覽頁 ===== -->
+        <section id="page-overview" class="page">
+            <div class="cards">
+                <div class="card">
+                    <div class="card-title">當月可用日常收入</div>
+                    <div id="card-income" class="card-value green">$0</div>
+                    <div class="card-hint">已扣固定支出、稅費平攤</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">當月實際日常支出</div>
+                    <div id="card-expense" class="card-value red">$0</div>
+                    <div class="card-hint">不含年度項目、代墊款</div>
+                </div>
+                <div class="card">
+                    <div class="card-title">當月日常結餘</div>
+                    <div id="card-balance" class="card-value blue">$0</div>
+                    <div class="card-hint">負數僅呈現數字</div>
+                </div>
+                <div class="card card-accent">
+                    <div class="card-title indigo">⏳ 待回收代墊款</div>
+                    <div id="card-reimburse" class="card-value indigo">$0</div>
+                    <div class="card-hint">全部未歸還，不受月份影響</div>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>🍕 當月支出圓餅圖</h2>
+                <div class="chart-wrap">
+                    <canvas id="expenseChart" width="480" height="480"></canvas>
+                </div>
+                <div id="chart-legend" class="chart-legend"></div>
+                <div id="chart-placeholder" class="placeholder">尚無日常支出，記下第一筆就會生成圖表</div>
+            </div>
+
+            <div class="panel">
+                <h2>🗓️ 全年大盤點預估</h2>
+                <div class="year-rows">
+                    <div class="year-row"><span>全年總收入估算</span><span id="year-income" class="green bold">$0</span></div>
+                    <div class="year-row"><span>全年日常開銷累計</span><span id="year-expense" class="red bold">$0</span></div>
+                    <div class="year-sub">
+                        <div class="year-row small"><span>🏠 房租 (年計)</span><span id="year-rent" class="orange">$0</span></div>
+                        <div class="year-row small"><span>🧾 所得稅 (年計)</span><span id="year-income-tax" class="orange">$0</span></div>
+                        <div class="year-row small"><span>🚗 牌照稅 (年計)</span><span id="year-license-tax" class="orange">$0</span></div>
+                        <div class="year-row small"><span>⛽ 燃料稅 (年計)</span><span id="year-fuel-tax" class="orange">$0</span></div>
+                    </div>
+                    <div class="year-row total"><span>預估全年淨結餘</span><span id="year-balance">$0</span></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===== 明細頁（月曆 + 流水帳） ===== -->
+        <section id="page-detail" class="page hidden">
+            <div class="panel">
+                <div class="panel-head">
+                    <h2>🗓️ 月曆檢視</h2>
+                    <div class="cal-legend">
+                        <span><i class="dot red-bg"></i>支出</span>
+                        <span><i class="dot green-bg"></i>收入</span>
+                        <span><i class="dot purple-bg"></i>代墊</span>
+                    </div>
+                </div>
+                <div id="calendar-grid" class="calendar-grid"></div>
+                <div id="day-filter-chip" class="day-chip hidden">
+                    <span id="day-filter-text"></span>
+                    <button onclick="clearDayFilter()">清除篩選 ✕</button>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2 id="table-title">📜 本月日常明細</h2>
+                <div id="tx-list" class="tx-list"></div>
+            </div>
+        </section>
+
+        <!-- ===== 記帳頁 ===== -->
+        <section id="page-add" class="page hidden">
+            <div class="panel">
+                <h2>✏️ 新增每日流水帳</h2>
+                <form id="tx-form" class="form">
+                    <label>交易日期
+                        <input type="date" id="form-date">
+                    </label>
+                    <label>交易類型
+                        <select id="form-type" onchange="updateCategories()">
+                            <option value="支出">支出 (日常消費)</option>
+                            <option value="收入">收入 (其他/他人給予)</option>
+                            <option value="代墊">代墊款 (幫別人付)</option>
+                        </select>
+                    </label>
+                    <label>主分類
+                        <select id="form-main-cat" onchange="updateSubCategories()"></select>
+                    </label>
+                    <label>子分類 (選填)
+                        <select id="form-sub-cat"></select>
+                    </label>
+                    <label id="code-field-container" class="hidden">🏷️ 代墊代號 (核銷對照用)
+                        <input type="text" id="form-code" placeholder="例如：A001 / 同事-Tom，留空自動編號">
+                    </label>
+                    <label>金額
+                        <input type="number" id="form-amount" min="1" inputmode="numeric" placeholder="請輸入金額">
+                    </label>
+                    <label>備註/原由
+                        <input type="text" id="form-memo" placeholder="例如：買午餐、朋友還錢">
+                    </label>
+                    <button type="submit" class="primary-btn">儲存紀錄</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- ===== 代墊頁 ===== -->
+        <section id="page-reimburse" class="page hidden">
+            <div class="panel">
+                <h2>📋 代墊款未歸還清單</h2>
+                <div class="quick-resolve">
+                    <select id="reimburse-select">
+                        <option value="">選擇代墊代號...</option>
+                    </select>
+                    <button class="primary-btn small-btn" onclick="resolveSelectedReimburse()">核銷</button>
+                </div>
+                <div id="reimburse-list" class="reimburse-list"></div>
+            </div>
+        </section>
+
+        <!-- ===== 設定頁 ===== -->
+        <section id="page-settings" class="page hidden">
+            <div class="panel">
+                <h2>⚙️ 財務參數設定</h2>
+                <p class="hint">標示「月/年」的欄位可切換輸入單位，年繳項目自動除以 12 平攤到每月。所有變更即時生效並自動保存。</p>
+                <div class="form">
+                    <label>💰 每月固定本薪
+                        <input type="number" id="cfg-salary" value="0" inputmode="numeric" oninput="onSettingChanged()">
+                    </label>
+                    <label>❤️ 每月自動固定支出 (如捐款)
+                        <input type="number" id="cfg-donation" value="0" inputmode="numeric" oninput="onSettingChanged()">
+                    </label>
+                    <label>🎁 獎金
+                        <div class="unit-row">
+                            <input type="number" id="cfg-bonus" value="0" inputmode="numeric" oninput="onSettingChanged()">
+                            <div class="unit-toggle">
+                                <button type="button" id="unit-bonus-month" onclick="setUnit('bonus','month')">月</button>
+                                <button type="button" id="unit-bonus-year" onclick="setUnit('bonus','year')">年</button>
+                            </div>
+                        </div>
+                    </label>
+                    <label>🏠 房租
+                        <div class="unit-row">
+                            <input type="number" id="cfg-rent" value="0" inputmode="numeric" oninput="onSettingChanged()">
+                            <div class="unit-toggle">
+                                <button type="button" id="unit-rent-month" onclick="setUnit('rent','month')">月</button>
+                                <button type="button" id="unit-rent-year" onclick="setUnit('rent','year')">年</button>
+                            </div>
+                        </div>
+                    </label>
+                    <label>🧾 所得稅
+                        <div class="unit-row">
+                            <input type="number" id="cfg-income-tax" value="0" inputmode="numeric" oninput="onSettingChanged()">
+                            <div class="unit-toggle">
+                                <button type="button" id="unit-incomeTax-month" onclick="setUnit('incomeTax','month')">月</button>
+                                <button type="button" id="unit-incomeTax-year" onclick="setUnit('incomeTax','year')">年</button>
+                            </div>
+                        </div>
+                    </label>
+                    <label>🚗 牌照稅
+                        <div class="unit-row">
+                            <input type="number" id="cfg-license-tax" value="0" inputmode="numeric" oninput="onSettingChanged()">
+                            <div class="unit-toggle">
+                                <button type="button" id="unit-licenseTax-month" onclick="setUnit('licenseTax','month')">月</button>
+                                <button type="button" id="unit-licenseTax-year" onclick="setUnit('licenseTax','year')">年</button>
+                            </div>
+                        </div>
+                    </label>
+                    <label>⛽ 燃料稅
+                        <div class="unit-row">
+                            <input type="number" id="cfg-fuel-tax" value="0" inputmode="numeric" oninput="onSettingChanged()">
+                            <div class="unit-toggle">
+                                <button type="button" id="unit-fuelTax-month" onclick="setUnit('fuelTax','month')">月</button>
+                                <button type="button" id="unit-fuelTax-year" onclick="setUnit('fuelTax','year')">年</button>
+                            </div>
+                        </div>
+                    </label>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>💾 資料備份與還原</h2>
+                <p class="hint">資料只存在這支手機上，換機或重灌前請先匯出備份。</p>
+                <div class="backup-btns">
+                    <button class="primary-btn" onclick="exportData()">匯出備份 (JSON)</button>
+                    <button class="outline-btn" onclick="document.getElementById('import-file').click()">匯入備份</button>
+                    <input type="file" id="import-file" accept=".json,application/json" class="hidden" onchange="importData(this)">
+                    <button class="danger-btn" onclick="clearAllData()">清除全部資料</button>
+                </div>
+                <p id="backup-msg" class="hint"></p>
+            </div>
+        </section>
+    </main>
+
+    <!-- 底部導覽列 -->
+    <nav class="tab-bar">
+        <button id="tab-overview" class="tab active" onclick="showPage('overview')"><span class="tab-icon">📊</span>總覽</button>
+        <button id="tab-detail" class="tab" onclick="showPage('detail')"><span class="tab-icon">📜</span>明細</button>
+        <button id="tab-add" class="tab tab-add" onclick="showPage('add')"><span class="tab-icon">＋</span>記帳</button>
+        <button id="tab-reimburse" class="tab" onclick="showPage('reimburse')"><span class="tab-icon">🤝</span>代墊</button>
+        <button id="tab-settings" class="tab" onclick="showPage('settings')"><span class="tab-icon">⚙️</span>設定</button>
+    </nav>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
