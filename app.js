@@ -32,7 +32,7 @@ const SETTING_FIELDS = [
 const STORAGE_TX = "pl.transactions.v1";
 const STORAGE_SETTINGS = "pl.settings.v1";
 
-const PIE_COLORS = ["#f87171", "#60a5fa", "#fbbf24", "#34d399", "#c084fc", "#f472b6", "#94a3b8", "#fb923c"];
+const PIE_COLORS = ["#56718f", "#c07850", "#bd8a2f", "#8f6494", "#7d9161", "#bc4a41", "#2f7a63", "#8b8577"];
 
 // ===== 日期輔助 =====
 function pad2(n) { return n.toString().padStart(2, "0"); }
@@ -159,13 +159,13 @@ function syncMonthUI() {
     const current = getCurrentYearMonth();
     const badge = document.getElementById("month-status-badge");
     if (selectedMonth < current) {
-        badge.innerText = "✅ 已結算";
+        badge.innerText = "已結算";
         badge.className = "badge done";
     } else if (selectedMonth === current) {
-        badge.innerText = "🔄 進行中";
+        badge.innerText = "進行中";
         badge.className = "badge now";
     } else {
-        badge.innerText = "🔮 未來";
+        badge.innerText = "未來";
         badge.className = "badge";
     }
 }
@@ -314,7 +314,7 @@ function updateSystem() {
 
     const balanceCard = document.getElementById("card-balance");
     balanceCard.innerText = `$${monthlyBalance.toLocaleString()}`;
-    balanceCard.className = monthlyBalance < 0 ? "card-value amber" : "card-value blue";
+    balanceCard.className = monthlyBalance < 0 ? "hero-value deficit" : "hero-value";
 
     document.getElementById("card-reimburse").innerText = `$${activeReimburse.toLocaleString()}`;
 
@@ -344,7 +344,7 @@ function renderTxList(monthlyDonation, monthlyTaxRentReserve, monthlySalary, mon
     const listEl = document.getElementById("tx-list");
     listEl.innerHTML = "";
 
-    let title = `📜 ${formatMonthLabel(selectedMonth)} 日常明細`;
+    let title = `${formatMonthLabel(selectedMonth)} 日常明細`;
     if (selectedDay) {
         const d = selectedDay.split("-")[2];
         title += `（${parseInt(d, 10)}日）`;
@@ -501,7 +501,7 @@ function renderChart(expenseData) {
         ctx.closePath();
         ctx.fillStyle = PIE_COLORS[i % PIE_COLORS.length];
         ctx.fill();
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue("--surface").trim() || "#fcfbf7";
         ctx.lineWidth = 3;
         ctx.stroke();
         start += angle;
@@ -567,12 +567,12 @@ function renderCalendar() {
 
         let dots = "";
         if (info) {
-            if (info.expense > 0) dots += `<span class="dot red-bg"></span>`;
-            if (info.income > 0) dots += `<span class="dot green-bg"></span>`;
-            if (info.reimburse > 0) dots += `<span class="dot purple-bg"></span>`;
+            if (info.expense > 0) dots += `<span class="dot dot-exp"></span>`;
+            if (info.income > 0) dots += `<span class="dot dot-inc"></span>`;
+            if (info.reimburse > 0) dots += `<span class="dot dot-re"></span>`;
         }
 
-        cell.innerHTML = `<span>${d}${isToday ? " 📍" : ""}</span><div class="cal-dots">${dots}</div>`;
+        cell.innerHTML = `<span>${d}</span><div class="cal-dots">${dots}</div>`;
         container.appendChild(cell);
     }
 }

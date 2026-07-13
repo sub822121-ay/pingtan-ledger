@@ -1,4 +1,4 @@
-const CACHE_NAME = "pingtan-ledger-v1";
+const CACHE_NAME = "pingtan-ledger-v2";
 const ASSETS = [
     "./",
     "./index.html",
