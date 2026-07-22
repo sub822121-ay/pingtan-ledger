@@ -11,6 +11,9 @@ const categories = {
         "固定與給予": ["親友禮金", "醫療保險"]
     },
     "收入": {
+        "月薪": [],
+        "年終": [],
+        "考績": [],
         "獎金": [],
         "其他": []
     },
@@ -19,10 +22,11 @@ const categories = {
     }
 };
 
+// 這些主分類輸入後不計入當月全額，而是除以 12 平攤到近 12 個月的收入
+const AMORTIZED_INCOME_CATS = ["年終", "考績"];
+
 const SETTING_FIELDS = [
-    { key: "salary", id: "cfg-salary" },
     { key: "donation", id: "cfg-donation" },
-    { key: "bonus", id: "cfg-bonus" },
     { key: "rent", id: "cfg-rent" },
     { key: "incomeTax", id: "cfg-income-tax" },
     { key: "licenseTax", id: "cfg-license-tax" },
@@ -59,10 +63,26 @@ function shiftMonth(ym, delta) {
     return `${y}-${pad2(m)}`;
 }
 
+function ymToIndex(ym) {
+    const [y, m] = ym.split("-").map(Number);
+    return y * 12 + (m - 1);
+}
+
+// 年終／考績等平攤類收入：整筆金額除以 12，分攤到自輸入當月起的近 12 個月
+function getAmortizedIncomeForMonth(ym) {
+    const targetIdx = ymToIndex(ym);
+    return transactions
+        .filter(t => t.type === "收入" && t.date && AMORTIZED_INCOME_CATS.includes(t.mainCat))
+        .reduce((sum, t) => {
+            const startIdx = ymToIndex(t.date.slice(0, 7));
+            const diff = targetIdx - startIdx;
+            return (diff >= 0 && diff < 12) ? sum + t.amount / 12 : sum;
+        }, 0);
+}
+
 // ===== 全域狀態 =====
 let transactions = [];
 let units = {
-    bonus: "month",
     rent: "month",
     incomeTax: "year",
     licenseTax: "year",
@@ -264,9 +284,7 @@ function getVisibleTableTransactions() {
 function updateSystem() {
     const val = id => parseInt(document.getElementById(id).value, 10) || 0;
 
-    const monthlySalary = val("cfg-salary");
     const monthlyDonation = val("cfg-donation");
-    const rawBonus = val("cfg-bonus");
     const rawRent = val("cfg-rent");
     const rawIncomeTax = val("cfg-income-tax");
     const rawLicenseTax = val("cfg-license-tax");
@@ -275,13 +293,11 @@ function updateSystem() {
     const toMonthly = (raw, unit) => unit === "year" ? raw / 12 : raw;
     const toAnnual = (raw, unit) => unit === "year" ? raw : raw * 12;
 
-    const monthlyBonus = toMonthly(rawBonus, units.bonus);
     const monthlyRent = toMonthly(rawRent, units.rent);
     const monthlyIncomeTax = toMonthly(rawIncomeTax, units.incomeTax);
     const monthlyLicenseTax = toMonthly(rawLicenseTax, units.licenseTax);
     const monthlyFuelTax = toMonthly(rawFuelTax, units.fuelTax);
 
-    const annualBonus = toAnnual(rawBonus, units.bonus);
     const annualRent = toAnnual(rawRent, units.rent);
     const annualIncomeTax = toAnnual(rawIncomeTax, units.incomeTax);
     const annualLicenseTax = toAnnual(rawLicenseTax, units.licenseTax);
@@ -289,15 +305,17 @@ function updateSystem() {
 
     const monthlyTaxRentReserve = Math.round(monthlyRent + monthlyIncomeTax + monthlyLicenseTax + monthlyFuelTax);
 
-    const baseIncome = monthlySalary + monthlyBonus - monthlyDonation - monthlyTaxRentReserve;
+    const baseIncome = -monthlyDonation - monthlyTaxRentReserve;
 
     const monthTx = getMonthTransactions();
 
+    const amortizedIncome = getAmortizedIncomeForMonth(selectedMonth);
+
     const extraIncome = monthTx
-        .filter(t => t.type === "收入")
+        .filter(t => t.type === "收入" && !AMORTIZED_INCOME_CATS.includes(t.mainCat))
         .reduce((sum, t) => sum + t.amount, 0);
 
-    const totalMonthlyIncome = Math.round(baseIncome + extraIncome);
+    const totalMonthlyIncome = Math.round(baseIncome + extraIncome + amortizedIncome);
 
     const totalMonthlyExpense = monthTx
         .filter(t => t.type === "支出")
@@ -318,7 +336,7 @@ function updateSystem() {
 
     document.getElementById("card-reimburse").innerText = `$${activeReimburse.toLocaleString()}`;
 
-    const estYearIncome = Math.round((monthlySalary * 12) + annualBonus + (extraIncome * 12));
+    const estYearIncome = Math.round((extraIncome + amortizedIncome) * 12);
     const estYearExpense = Math.round((totalMonthlyExpense * 12) + (monthlyDonation * 12) + annualRent + annualIncomeTax + annualLicenseTax + annualFuelTax);
     const estYearBalance = estYearIncome - estYearExpense;
 
@@ -333,14 +351,14 @@ function updateSystem() {
     yearBalanceEl.className = estYearBalance >= 0 ? "green" : "red";
 
     syncMonthUI();
-    renderTxList(monthlyDonation, monthlyTaxRentReserve, monthlySalary, monthlyBonus);
+    renderTxList(monthlyDonation, monthlyTaxRentReserve, amortizedIncome);
     renderReimburseList();
     renderChart(monthTx.filter(t => t.type === "支出"));
     renderCalendar();
 }
 
 // ===== 流水帳清單 =====
-function renderTxList(monthlyDonation, monthlyTaxRentReserve, monthlySalary, monthlyBonus) {
+function renderTxList(monthlyDonation, monthlyTaxRentReserve, amortizedIncome) {
     const listEl = document.getElementById("tx-list");
     listEl.innerHTML = "";
 
@@ -361,14 +379,13 @@ function renderTxList(monthlyDonation, monthlyTaxRentReserve, monthlySalary, mon
 
     // 未做日期篩選時，顯示系統自動生成項目
     if (!selectedDay) {
-        const autoIncome = Math.round(monthlySalary + monthlyBonus - monthlyTaxRentReserve);
         listEl.innerHTML += `
             <div class="tx-item auto">
                 <div class="tx-main">
-                    <div class="tx-cat green">[系統自動] 工作收入</div>
-                    <div class="tx-memo">本薪+獎金，已預扣稅費+房租平攤 $${monthlyTaxRentReserve.toLocaleString()}</div>
+                    <div class="tx-cat red">[系統自動] 稅費房租平攤</div>
+                    <div class="tx-memo">房租＋所得稅＋牌照稅＋燃料稅，年繳自動平攤</div>
                 </div>
-                <span class="tx-amt green">+$${autoIncome.toLocaleString()}</span>
+                <span class="tx-amt red">-$${monthlyTaxRentReserve.toLocaleString()}</span>
             </div>
             <div class="tx-item auto">
                 <div class="tx-main">
@@ -377,6 +394,14 @@ function renderTxList(monthlyDonation, monthlyTaxRentReserve, monthlySalary, mon
                 </div>
                 <span class="tx-amt red">-$${monthlyDonation.toLocaleString()}</span>
             </div>
+            ${amortizedIncome > 0 ? `
+            <div class="tx-item auto">
+                <div class="tx-main">
+                    <div class="tx-cat green">[系統自動] 年終／考績平攤收入</div>
+                    <div class="tx-memo">年終／考績金額已除以 12，平均分攤到近 12 個月</div>
+                </div>
+                <span class="tx-amt green">+$${Math.round(amortizedIncome).toLocaleString()}</span>
+            </div>` : ""}
         `;
     }
 
@@ -393,11 +418,15 @@ function renderTxList(monthlyDonation, monthlyTaxRentReserve, monthlySalary, mon
         const isIncome = t.type === "收入";
         const color = isIncome ? "green" : "red";
         const sub = t.subCat ? ` - ${t.subCat}` : "";
+        const isAmortized = isIncome && AMORTIZED_INCOME_CATS.includes(t.mainCat);
+        const memo = isAmortized
+            ? `${t.memo ? t.memo + "・" : ""}已平攤至近 12 個月，每月 +$${Math.round(t.amount / 12).toLocaleString()}`
+            : (t.memo || "-");
         listEl.innerHTML += `
             <div class="tx-item">
                 <div class="tx-main">
                     <div class="tx-cat">${t.mainCat}${sub}</div>
-                    <div class="tx-memo">${t.memo || "-"}</div>
+                    <div class="tx-memo">${memo}</div>
                     <div class="tx-date">${t.date} · ${t.type}</div>
                 </div>
                 <span class="tx-amt ${color}">${isIncome ? "+" : "-"}$${t.amount.toLocaleString()}</span>

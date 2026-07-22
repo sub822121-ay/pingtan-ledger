@@ -119,6 +119,7 @@
         <section id="page-add" class="page hidden">
             <div class="panel">
                 <h2>新增每日流水帳</h2>
+                <p class="hint">收入主分類「年終」「考績」會自動除以 12，平均分攤到輸入當月起的近 12 個月收入，避免單月因獎金入帳被拉高。</p>
                 <form id="tx-form" class="form">
                     <label>交易日期
                         <input type="date" id="form-date">
@@ -126,7 +127,7 @@
                     <label>交易類型
                         <select id="form-type" onchange="updateCategories()">
                             <option value="支出">支出（日常消費）</option>
-                            <option value="收入">收入（其他/他人給予）</option>
+                            <option value="收入">收入（薪資/獎金/其他）</option>
                             <option value="代墊">代墊款（幫別人付）</option>
                         </select>
                     </label>
@@ -170,19 +171,6 @@
                 <h2>財務參數設定</h2>
                 <p class="hint">標示「月/年」的欄位可切換輸入單位，年繳項目自動除以 12 平攤到每月。所有變更即時生效並自動保存。</p>
                 <div class="form">
-                    <div class="group-title">收入</div>
-                    <label>每月固定本薪
-                        <input type="number" id="cfg-salary" value="0" inputmode="numeric" oninput="onSettingChanged()">
-                    </label>
-                    <label>獎金
-                        <div class="unit-row">
-                            <input type="number" id="cfg-bonus" value="0" inputmode="numeric" oninput="onSettingChanged()">
-                            <div class="unit-toggle">
-                                <button type="button" id="unit-bonus-month" onclick="setUnit('bonus','month')">月</button>
-                                <button type="button" id="unit-bonus-year" onclick="setUnit('bonus','year')">年</button>
-                            </div>
-                        </div>
-                    </label>
                     <div class="group-title">固定支出</div>
                     <label>每月自動固定支出（如捐款）
                         <input type="number" id="cfg-donation" value="0" inputmode="numeric" oninput="onSettingChanged()">
