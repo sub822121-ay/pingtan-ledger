@@ -122,7 +122,7 @@
                 <p class="hint">收入主分類「年終」「考績」會自動除以 12，平均分攤到輸入當月起的近 12 個月收入，避免單月因獎金入帳被拉高。</p>
                 <form id="tx-form" class="form">
                     <label>交易日期
-                        <input type="date" id="form-date">
+                        <input type="date" id="form-date" onchange="updateBudgetInfo()">
                     </label>
                     <label>交易類型
                         <select id="form-type" onchange="updateCategories()">
@@ -131,18 +131,28 @@
                             <option value="代墊">代墊款（幫別人付）</option>
                         </select>
                     </label>
-                    <label>主分類
+                    <label id="split-checkbox-container" class="hidden" style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-weight: bold;">
+                        <input type="checkbox" id="form-split" onchange="updateCategories()" style="width: auto;"> 包含自己的花費（例如聚餐）
+                    </label>
+                    <label id="main-cat-container">主分類
                         <select id="form-main-cat" onchange="updateSubCategories()"></select>
                     </label>
                     <label>子分類（選填）
-                        <select id="form-sub-cat"></select>
+                        <select id="form-sub-cat" onchange="updateBudgetInfo()"></select>
                     </label>
+                    <div id="budget-info" class="hint" style="color: var(--primary); margin-top:-8px; margin-bottom: 12px; display: none;"></div>
                     <label id="code-field-container" class="hidden">代墊代號（核銷對照用）
                         <input type="text" id="form-code" placeholder="例如：A001 / 同事-Tom，留空自動編號">
                     </label>
-                    <label>金額
-                        <input type="number" id="form-amount" min="1" inputmode="numeric" placeholder="請輸入金額">
+                    <label id="amount-label">金額
+                        <input type="number" id="form-amount" min="1" inputmode="numeric" placeholder="請輸入金額" oninput="calculateSplit()">
                     </label>
+                    <div id="split-fields" class="hidden" style="background: var(--bg); padding: 12px; border-radius: 8px; margin-bottom: 12px; border: 1px solid var(--border);">
+                        <label>自己的花費金額
+                            <input type="number" id="form-split-own" min="0" inputmode="numeric" placeholder="請輸入自己花費的部分" oninput="calculateSplit()">
+                        </label>
+                        <div class="hint" style="margin-top: 8px; margin-bottom: 0;">別人應還金額：<span id="split-others-amount" class="bold" style="color: var(--primary); font-size: 1.1em;">$0</span>（將列為代墊款）</div>
+                    </div>
                     <label>備註/原由
                         <input type="text" id="form-memo" placeholder="例如：買午餐、朋友還錢">
                     </label>
@@ -212,6 +222,14 @@
                             </div>
                         </div>
                     </label>
+                </div>
+            </div>
+
+            <div class="panel">
+                <h2>子分類年度預算</h2>
+                <p class="hint">設定各子分類的一年預算上限，記帳時會顯示剩餘金額。</p>
+                <div class="form" id="budget-settings-container">
+                    <!-- 動態產生子分類預算輸入框 -->
                 </div>
             </div>
 

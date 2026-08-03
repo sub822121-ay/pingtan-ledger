@@ -4,6 +4,7 @@
 const categories = {
     "支出": {
         "食": ["三餐", "飲料/點心", "食材超市"],
+        "衣": ["服飾", "鞋子", "配件"],
         "行": ["交通費", "油資/車資", "維修保養"],
         "住": ["水電瓦斯", "日用品"],
         "育": ["書籍雜誌", "線上課程", "教材教具"],
@@ -231,10 +232,23 @@ function clearDayFilter() {
 // ===== 表單連動選單 =====
 function updateCategories() {
     const type = document.getElementById("form-type").value;
+    const isSplit = document.getElementById("form-split") && document.getElementById("form-split").checked;
+    
+    // Toggle UI elements
+    document.getElementById("split-checkbox-container").classList.toggle("hidden", type !== "代墊");
+    const showSplit = type === "代墊" && isSplit;
+    document.getElementById("split-fields").classList.toggle("hidden", !showSplit);
+    
+    const amountLabel = document.getElementById("amount-label");
+    if (amountLabel && amountLabel.childNodes.length > 0) {
+        amountLabel.childNodes[0].nodeValue = showSplit ? "總付款金額\n                        " : "金額\n                        ";
+    }
+    
     const mainCatSelect = document.getElementById("form-main-cat");
     mainCatSelect.innerHTML = "";
 
-    Object.keys(categories[type]).forEach(cat => {
+    const catType = showSplit ? "支出" : type;
+    Object.keys(categories[catType]).forEach(cat => {
         const opt = document.createElement("option");
         opt.value = cat;
         opt.innerText = cat;
@@ -265,6 +279,20 @@ function updateSubCategories() {
             subCatSelect.appendChild(opt);
         });
     }
+    if (typeof calculateSplit === "function") calculateSplit();
+    if (typeof updateBudgetInfo === "function") updateBudgetInfo();
+}
+
+function calculateSplit() {
+    const amountEl = document.getElementById("form-amount");
+    const ownEl = document.getElementById("form-split-own");
+    const othersEl = document.getElementById("split-others-amount");
+    if (!amountEl || !ownEl || !othersEl) return;
+    
+    const total = parseInt(amountEl.value, 10) || 0;
+    const own = parseInt(ownEl.value, 10) || 0;
+    const others = Math.max(0, total - own);
+    othersEl.innerText = `$${others.toLocaleString()}`;
 }
 
 // ===== 查詢 =====
@@ -355,6 +383,7 @@ function updateSystem() {
     renderReimburseList();
     renderChart(monthTx.filter(t => t.type === "支出"));
     renderCalendar();
+    if (typeof updateBudgetInfo === "function") updateBudgetInfo();
 }
 
 // ===== 流水帳清單 =====
@@ -683,6 +712,9 @@ document.getElementById("tx-form").addEventListener("submit", function (e) {
     const dateInput = document.getElementById("form-date").value;
     const date = dateInput || getTodayStr();
     const type = document.getElementById("form-type").value;
+    const splitCheckbox = document.getElementById("form-split");
+    const isSplit = type === "代墊" && splitCheckbox && splitCheckbox.checked;
+    
     const mainCat = document.getElementById("form-main-cat").value;
     const subCat = document.getElementById("form-sub-cat").value;
     const amountRaw = document.getElementById("form-amount").value;
@@ -694,23 +726,67 @@ document.getElementById("tx-form").addEventListener("submit", function (e) {
         return;
     }
 
-    let code;
-    if (type === "代墊") {
+    if (isSplit) {
+        const ownAmt = parseInt(document.getElementById("form-split-own").value, 10) || 0;
+        const reimburseAmt = Math.max(0, amount - ownAmt);
+        
+        if (ownAmt <= 0 && reimburseAmt <= 0) {
+            showToast("金額分配有誤");
+            return;
+        }
+
         const rawCode = document.getElementById("form-code").value.trim();
-        code = rawCode || ("代墊-" + Date.now().toString().slice(-4));
+        const code = rawCode || ("代墊-" + Date.now().toString().slice(-4));
+        const timestamp = Date.now();
+        
+        // 自己花費（支出）
+        if (ownAmt > 0) {
+            transactions.push({
+                id: timestamp,
+                date: date,
+                type: "支出",
+                mainCat: mainCat,
+                subCat: subCat === "-" ? "" : subCat,
+                amount: ownAmt,
+                memo: memo + (memo ? " " : "") + "(代墊拆帳-自付)",
+                reimbursed: false
+            });
+        }
+        
+        // 別人還款（代墊）
+        if (reimburseAmt > 0) {
+            transactions.push({
+                id: timestamp + 1,
+                date: date,
+                type: "代墊",
+                mainCat: "代墊帳款",
+                subCat: "代墊墊款",
+                amount: reimburseAmt,
+                memo: memo,
+                code: code,
+                reimbursed: false
+            });
+        }
+    } else {
+        let code;
+        if (type === "代墊") {
+            const rawCode = document.getElementById("form-code").value.trim();
+            code = rawCode || ("代墊-" + Date.now().toString().slice(-4));
+        }
+
+        transactions.push({
+            id: Date.now(),
+            date: date,
+            type: type,
+            mainCat: mainCat,
+            subCat: subCat === "-" ? "" : subCat,
+            amount: amount,
+            memo: memo,
+            code: code,
+            reimbursed: false
+        });
     }
 
-    transactions.push({
-        id: Date.now(),
-        date: date,
-        type: type,
-        mainCat: mainCat,
-        subCat: subCat === "-" ? "" : subCat,
-        amount: amount,
-        memo: memo,
-        code: code,
-        reimbursed: false
-    });
     saveTransactions();
 
     // 切換檢視到該筆紀錄所在月份
@@ -719,14 +795,70 @@ document.getElementById("tx-form").addEventListener("submit", function (e) {
     updateSystem();
 
     document.getElementById("form-amount").value = "";
+    if (document.getElementById("form-split-own")) document.getElementById("form-split-own").value = "";
     document.getElementById("form-memo").value = "";
     document.getElementById("form-code").value = "";
+    if (splitCheckbox) splitCheckbox.checked = false;
+    updateCategories();
 
     showToast("已儲存 ✅");
     showPage(type === "代墊" ? "reimburse" : "detail");
 });
 
 // ===== 初始化 =====
+function initBudgetSettings() {
+    const container = document.getElementById("budget-settings-container");
+    if (!container) return;
+    container.innerHTML = "";
+    Object.keys(categories["支出"]).forEach(mainCat => {
+        categories["支出"][mainCat].forEach(subCat => {
+            const key = "budget_" + subCat;
+            const id = "cfg-budget-" + subCat;
+            SETTING_FIELDS.push({ key, id });
+            container.innerHTML += `
+                <label>${subCat} (年度預算)
+                    <input type="number" id="${id}" value="0" inputmode="numeric" oninput="onSettingChanged()">
+                </label>
+            `;
+        });
+    });
+}
+
+function updateBudgetInfo() {
+    const type = document.getElementById("form-type").value;
+    const info = document.getElementById("budget-info");
+    const subCat = document.getElementById("form-sub-cat").value;
+    const dateInput = document.getElementById("form-date");
+    const date = (dateInput ? dateInput.value : "") || getTodayStr();
+    
+    if (type !== "支出" || subCat === "-" || !subCat || !info) {
+        if (info) info.style.display = "none";
+        return;
+    }
+    
+    const budgetInput = document.getElementById("cfg-budget-" + subCat);
+    if (!budgetInput) {
+        info.style.display = "none";
+        return;
+    }
+    const budget = parseInt(budgetInput.value, 10) || 0;
+    if (budget <= 0) {
+        info.style.display = "none";
+        return;
+    }
+    
+    const year = date.slice(0, 4);
+    const spentThisYear = transactions
+        .filter(t => t.type === "支出" && t.subCat === subCat && t.date && t.date.slice(0, 4) === year)
+        .reduce((sum, t) => sum + t.amount, 0);
+        
+    const remaining = budget - spentThisYear;
+    info.innerText = `今年 ${subCat} 已花費 $${spentThisYear.toLocaleString()}，剩餘額度 $${remaining.toLocaleString()}`;
+    info.style.display = "block";
+    info.style.color = remaining < 0 ? "var(--red)" : "var(--primary)";
+}
+
+initBudgetSettings();
 loadState();
 document.getElementById("form-date").value = getTodayStr();
 document.getElementById("month-picker").value = selectedMonth;
